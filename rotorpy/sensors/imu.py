@@ -197,7 +197,7 @@ class BatchedImu:
         cross_alpha_p = torch.cross(alpha_WB_W, p_BS_W, dim=-1)
         a_WS_W = a_WB_W + cross_alpha_p + cross_w_w_p
 
-        R_SW = torch.einsum('ij,bij->bij', self.R_BS.T, R_WB.transpose(1, 2))
+        R_SW = torch.einsum('ij,bjk->bik', self.R_BS.T, R_WB.transpose(1, 2))
         a_WS_S = torch.einsum('bij,bj->bi', R_SW, a_WS_W - self.gravity_vector)
 
         # Apply bias + noise
