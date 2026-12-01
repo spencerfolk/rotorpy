@@ -41,6 +41,39 @@ def test_imu():
         assert key in measurement, f"Measurement should have '{key}' key"
         assert isinstance(measurement[key], IMU_OUTPUT_SIGNATURE[key]), f"Measurement[{key}] should be a {IMU_OUTPUT_SIGNATURE[key]}"
 
+def test_batched_imu_at_rest():
+    import torch
+    from rotorpy.sensors.imu import Imu, BatchedImu
+    from scipy.spatial.transform import Rotation
+
+    print("\nTesting BatchedImu class")
+
+    # Sensor frame rotated with respect to the body frame
+    R_BS = Rotation.from_euler('ZYX', [90, 20, 180], degrees=True).as_matrix()
+
+    # A vehicle at rest at different attitudes
+    angles = [[0, 0, 0], [90, 0, 0], [0, 30, 0], [0, 0, 45], [20, 30, 40]]
+    q = Rotation.from_euler('ZYX', angles, degrees=True).as_quat()
+    B = len(angles)
+
+    state = {'q': torch.from_numpy(q), 'w': torch.zeros(B, 3).double()}
+    acceleration = {'vdot': torch.zeros(B, 3).double(), 'wdot': torch.zeros(B, 3).double()}
+
+    batched_imu = BatchedImu(B, R_BS=torch.from_numpy(R_BS))
+    accel = batched_imu.measurement(state, acceleration, with_noise=False)['accel'].numpy()
+
+    # At rest the accelerometer only measures the reaction to gravity, so its
+    # magnitude doesn't depend on the attitude
+    assert np.allclose(np.linalg.norm(accel, axis=1), 9.81)
+
+    # It must also agree with the measurement of a single vehicle
+    imu = Imu(R_BS=R_BS)
+    for i in range(B):
+        single_state = {'q': q[i], 'w': np.zeros(3)}
+        single_acceleration = {'vdot': np.zeros(3), 'wdot': np.zeros(3)}
+        expected = imu.measurement(single_state, single_acceleration, with_noise=False)['accel']
+        assert np.allclose(accel[i], expected)
+
 def test_external_mocap():
     from rotorpy.sensors.external_mocap import MotionCapture
 
