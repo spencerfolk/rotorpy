@@ -4,7 +4,6 @@ try:
     import torch
 except ImportError:
     pass
-import copy
 
 class Imu:
     """
@@ -90,32 +89,32 @@ class Imu:
                 w, angular velocity (in LOCAL frame!), rad/s, shape=(3,)
             acceleration, a dict describing the acceleration with keys
                 vdot, quadrotor's linear acceleration expressed in world frame, m/s^2, shape=(3,)
-                wdot, quadrotor's angular acceleration expressed in world frame, rad/s^2, shape=(3,)
+                wdot, quadrotor's angular acceleration (in LOCAL frame!), rad/s^2, shape=(3,)
         Outputs:
             observation, a dict describing the IMU measurement with keys
-                accel, simulated accelerometer measurement, m/s^2, shape=(3,)
-                gyro, simulated gyroscope measurement, rad/s^2, shape=(3,)
+                accel, simulated accelerometer measurement in the sensor frame, m/s^2, shape=(3,)
+                gyro, simulated gyroscope measurement in the sensor frame, rad/s, shape=(3,)
         """
         q_WB = state['q']
-        w_WB = state['w']
-        alpha_WB_W = acceleration['wdot']
+        w_WB_B = state['w']
+        alpha_WB_B = acceleration['wdot']
         a_WB_W = acceleration['vdot']
 
         # Rotation matrix of the body frame B in world frame W
         R_WB = Rotation.from_quat(q_WB).as_matrix()
 
-        # Sensor position in body frame expressed in world coordinates
-        p_BS_W = R_WB @ self.p_BS
+        # Linear acceleration of point S (the imu) relative to the body origin, expressed in body coordinates B.
+        a_BS_B = np.cross(alpha_WB_B, self.p_BS) + np.cross(w_WB_B, np.cross(w_WB_B, self.p_BS))
 
         # Linear acceleration of point S (the imu) expressed in world coordinates W.
-        a_WS_W = a_WB_W + np.cross(alpha_WB_W, p_BS_W) + np.cross(w_WB, np.cross(w_WB, p_BS_W))
+        a_WS_W = a_WB_W + R_WB @ a_BS_B
 
         # Rotation from world to imu: R_SW = R_SB * R_BW
         R_SW = self.R_BS.T @ R_WB.T
 
         # Rotate to local frame
         accelerometer_measurement = R_SW @ (a_WS_W - self.gravity_vector)
-        gyroscope_measurement = copy.deepcopy(w_WB).astype(float)
+        gyroscope_measurement = (self.R_BS.T @ w_WB_B).astype(float)
 
         # Add the bias drift (default 0)
         self.bias_step()
